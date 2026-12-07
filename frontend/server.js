@@ -315,8 +315,7 @@ function launchAgent(mode, target) {
   outRl.on('line', (line) => {
     const llmStepIdx = parseLlmStepFromStdout(line);
     if (llmStepIdx !== null) {
-      runtime.llmStepsSeen.add(llmStepIdx);
-      addMessage({ source: 'llm', text: sanitizeMessageForDashboard(line) });
+      // Skip truncated stdout summary lines; full LLM text is emitted from log.jsonl.
       return;
     }
 
