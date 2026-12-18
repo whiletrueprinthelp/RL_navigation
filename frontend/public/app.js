@@ -13,8 +13,7 @@ const promptTabBtn = document.getElementById('promptTabBtn');
 const homeView = document.getElementById('homeView');
 const promptView = document.getElementById('promptView');
 
-const startShootBtn = document.getElementById('startShootBtn');
-const startTrackBtn = document.getElementById('startTrackBtn');
+const startBtn = document.getElementById('startBtn');
 const objectMovedBtn = document.getElementById('objectMovedBtn');
 const stopBtn = document.getElementById('stopBtn');
 const targetInput = document.getElementById('targetInput');
@@ -86,8 +85,7 @@ function setState(next) {
   const inShootMode = state.running && state.mode === 'shoot';
   const inTrackMode = state.running && state.mode === 'track';
 
-  startShootBtn.style.display = state.running ? 'none' : 'inline-block';
-  startTrackBtn.style.display = state.running ? 'none' : 'inline-block';
+  startBtn.style.display = state.running ? 'none' : 'inline-block';
   targetInput.disabled = state.running;
 
   if (state.running && typeof state.target === 'string' && state.target.trim()) {
@@ -162,13 +160,13 @@ async function fetchMessages() {
   }
 }
 
-async function startMode(mode) {
-  // Start shoot/track via backend launcher.
+async function startMode() {
+  // Start track mode with learning enabled via backend launcher.
   const target = (targetInput.value || '').trim() || 'a blue bottle';
   const r = await fetch('/api/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, target }),
+    body: JSON.stringify({ mode: 'track', target }),
   });
   const data = await r.json();
   if (!data.ok) {
@@ -281,8 +279,7 @@ function startPromptPolling() {
 socket.on('state', setState);
 socket.on('message', appendMessage);
 
-startShootBtn.addEventListener('click', () => startMode('shoot'));
-startTrackBtn.addEventListener('click', () => startMode('track'));
+startBtn.addEventListener('click', startMode);
 objectMovedBtn.addEventListener('click', confirmObjectMoved);
 stopBtn.addEventListener('click', stopMode);
 homeTabBtn.addEventListener('click', () => setActiveTab('home'));

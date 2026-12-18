@@ -131,14 +131,28 @@ function clearPromptTrace() {
   runtime.llmStepsSeen.clear();
 }
 
-function parseLlmStepFromStdout(line) {
+function parseLiveLlmFromStdout(line) {
   // Example: "[1] search  15.8s  rotate_robot 17.3  offset~-250  vis=True  | ..."
-  const match = line.match(/^\[(\d+)\]\s+(search|align)\s+/i);
+  const match = line.match(/^\[(\d+)\]\s+(search|align)\s+([0-9.]+)s\s+([a-z_]+)\s+(.+?)\s+offset~([^\s]+)\s+vis=(True|False)\s+\|\s+(.+)$/i);
   if (!match) {
     return null;
   }
+
   const stepIdx = Number(match[1]);
-  return Number.isFinite(stepIdx) ? stepIdx : null;
+  if (!Number.isFinite(stepIdx)) {
+    return null;
+  }
+
+  return {
+    stepIdx,
+    phase: String(match[2]).toLowerCase(),
+    llmSeconds: Number(match[3]),
+    action: String(match[4]),
+    amount: String(match[5]).trim(),
+    offset: String(match[6]),
+    visible: String(match[7]).toLowerCase() === 'true',
+    observation: String(match[8] || '').trim(),
+  };
 }
 
 async function refreshPromptTrace() {
@@ -264,7 +278,7 @@ function stopAgent(reason = 'stopped') {
 function modeArgs(mode) {
   // Frontend-side launch policy:
   // - shoot: force manual object-move flow
-  // - track: force no-learning mode
+  // - track: keep learning enabled (default behavior)
   if (mode === 'shoot') {
     if (SHOOT_ARGS.includes('--object-move')) {
       return SHOOT_ARGS;
@@ -272,11 +286,7 @@ function modeArgs(mode) {
     return [...SHOOT_ARGS, '--object-move', 'manual'];
   }
   if (mode === 'track') {
-    const normalizedTrackArgs = TRACK_ARGS.map((arg) => (arg === '--nolearn' ? '--no-learn' : arg));
-    if (normalizedTrackArgs.includes('--no-learn')) {
-      return normalizedTrackArgs;
-    }
-    return [...normalizedTrackArgs, '--no-learn'];
+    return TRACK_ARGS.filter((arg) => arg !== '--nolearn' && arg !== '--no-learn');
   }
   return [];
 }
@@ -313,9 +323,17 @@ function launchAgent(mode, target) {
 
   const outRl = readline.createInterface({ input: child.stdout });
   outRl.on('line', (line) => {
-    const llmStepIdx = parseLlmStepFromStdout(line);
-    if (llmStepIdx !== null) {
-      // Skip truncated stdout summary lines; full LLM text is emitted from log.jsonl.
+    const liveLlm = parseLiveLlmFromStdout(line);
+    if (liveLlm) {
+      // Emit LLM decision immediately (terminal-like), then skip delayed duplicate from log.jsonl.
+      if (!runtime.llmStepsSeen.has(liveLlm.stepIdx)) {
+        runtime.llmStepsSeen.add(liveLlm.stepIdx);
+        const amountText = liveLlm.amount === 'None' ? '' : ` ${liveLlm.amount}`;
+        addMessage({
+          source: 'llm',
+          text: `[step ${liveLlm.stepIdx} | ${liveLlm.phase} | ${liveLlm.llmSeconds.toFixed(1)}s]\n${liveLlm.observation}\nAction: ${liveLlm.action}${amountText}\nOffset: ${liveLlm.offset} px | Visible: ${liveLlm.visible}`,
+        });
+      }
       return;
     }
 
@@ -396,7 +414,7 @@ app.get('/api/prompt', async (_req, res) => {
     return res.json({
       ok: true,
       meta: 'Waiting for run...',
-      text: 'No active run yet. Start shoot/track to display exact LLM prompt calls.',
+      text: 'No active run yet. Press Start to display exact LLM prompt calls.',
     });
   }
 
@@ -481,4 +499,5 @@ process.on('SIGINT', () => {
   stopAgent('server shutdown');
   process.exit(0);
 });
+
 
