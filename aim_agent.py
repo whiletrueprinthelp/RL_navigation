@@ -985,7 +985,7 @@ def run(args):
             ep.last_err = err if err is not None else ep.last_err
             if vis and off is not None:
                 ep.last_off = off
-            print(f"[{step}] {phase0}  {llm_s:.1f}s  {action} {amount}  offset~{off}  vis={vis}  | {d['observation'][:90]}")
+            print(f"[{step}] {phase0}  {llm_s:.1f}s  {action} {amount}  offset~{off}  vis={vis}  | {d['observation']}")
 
             now = dict(est_offset_px=off, abs_err_px=err, target_visible=vis,
                        heading_deg=st.get("heading_deg"), battery_mv=st.get("battery_mv"),
